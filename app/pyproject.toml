@@ -1,0 +1,21 @@
+[project]
+name = "claude-status"
+version = "0.1.0"
+description = "BLE bridge between Claude Code hooks and the Claude Status ESP32 display"
+requires-python = ">=3.10"
+dependencies = [
+    "bleak>=3.0,<4",
+    "rumps>=0.4,<1; sys_platform == 'darwin'",
+]
+
+[project.scripts]
+claude-status = "claude_status.cli:main"
+claude-status-hook = "claude_status.hook:main"
+claude-status-menubar = "claude_status.menubar:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["claude_status*"]
