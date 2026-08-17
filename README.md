@@ -54,12 +54,20 @@ Claude Code hooks  →  companion app (Mac, BLE central)  →  ESP32 (BLE periph
 
 ## Quick start
 
-1. **Flash the board** — see `firmware/README.md`, or for the fastest path,
-   `firmware/prebuilt/README.md` (just `pip install esptool`, no Arduino IDE).
-2. **Install the Mac app** — see `app/README.md`: dev mode (`pip install -e .`)
-   or build a real double-clickable `.app` via py2app.
-3. **Pair, map your account(s), wire up the hooks** — all covered in
-   `app/README.md`, steps 2–5.
+Grab the pre-built binaries from the
+[latest release](https://github.com/valadedamien/claude-status/releases/latest) —
+no Arduino IDE, no Python build toolchain:
+
+1. **Flash the board**: unzip `ClaudeStatus-esp32.zip`, `pip install esptool`,
+   `./flash.sh`. (Building from source instead: `firmware/README.md`.)
+2. **Install the Mac app**: unzip `ClaudeStatus-macos-arm64.zip`, copy both
+   `Claude Status.app` and `Claude Status Hook.app` to `/Applications`.
+   (Building from source instead: `app/README.md`, step 0.)
+3. **Pair, map your account(s)**: launch `Claude Status.app`, pair with the
+   board, then **Ajouter un compte (dossier de config)…** for each
+   `CLAUDE_CONFIG_DIR` you use — this also wires up the Claude Code hooks
+   for that account automatically. Full details (including the one manual
+   step for the *default* `~/.claude` profile) in `app/README.md`, steps 2–5.
 
 Power on the board, launch the menu bar app, pair once — the screen then
 reflects your Claude Code sessions live.

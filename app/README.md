@@ -21,7 +21,12 @@ and opening a fresh BLE connection on every tool call would be slow and
 would stall Claude Code while it happens. Hooks just drop a message on a
 local socket instead.
 
-## 0. Build the app (optional — skip for dev mode)
+Just want it running? Grab `ClaudeStatus-macos-arm64.zip` from the
+[latest release](https://github.com/valadedamien/claude-status/releases/latest),
+copy both `.app` bundles it contains to `/Applications`, and skip to step 2
+— no Python toolchain needed. Step 0 below is only for building from source.
+
+## 0. Build the app (optional — skip for dev mode, or if using the release build)
 
 Two separate apps, both via py2app:
 

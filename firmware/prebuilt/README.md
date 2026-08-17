@@ -1,7 +1,10 @@
 # Pre-built firmware
 
 Flash the board without installing Arduino IDE / arduino-cli / any
-libraries — just Python and `esptool`.
+libraries — just Python and `esptool`. This exact content is also
+downloadable as `ClaudeStatus-esp32.zip` from the
+[latest release](https://github.com/valadedamien/claude-status/releases/latest)
+if you don't want to clone the whole repo.
 
 ```sh
 pip install esptool
@@ -39,7 +42,13 @@ copy the four output files back in here:
 
 ```sh
 FQBN="esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,UploadMode=default,UploadSpeed=921600"
-arduino-cli compile --fqbn "$FQBN" --output-dir /tmp/fwbuild ../ClaudeStatusESP32
+arduino-cli compile --fqbn "$FQBN" \
+  --build-property "compiler.c.extra_flags=-ffile-prefix-map=$HOME=/build" \
+  --build-property "compiler.cpp.extra_flags=-ffile-prefix-map=$HOME=/build" \
+  --output-dir /tmp/fwbuild ../ClaudeStatusESP32
+# The --build-property flags keep your home directory out of embedded
+# __FILE__/debug strings in the binary — see TROUBLESHOOTING.md. Don't skip
+# them for a binary anyone else will download.
 
 cp /tmp/fwbuild/ClaudeStatusESP32.ino.bin app.bin
 cp /tmp/fwbuild/ClaudeStatusESP32.ino.bootloader.bin bootloader.bin
