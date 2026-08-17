@@ -15,6 +15,7 @@ LOG_FILE = APP_DIR / "daemon.log"
 SERVICE_UUID = "b37ea3bd-9787-472b-b645-f88b0c49c226"
 SESSION_EVENT_CHAR_UUID = "561bd160-e6eb-48b2-b218-0abe70e817be"
 TIME_SYNC_CHAR_UUID = "ec6d9b00-f9ba-4e40-a792-1e7c1923dfd1"
+SESSION_TAP_CHAR_UUID = "718735ee-df82-4656-be34-61a4785b7a20"  # notify: ESP32 -> app, tapped session
 DEVICE_NAME_PREFIX = "ClaudeStatus-"
 
 DEFAULT_ACCOUNT = "default"

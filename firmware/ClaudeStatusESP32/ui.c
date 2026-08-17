@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "lvgl.h"
+#include "ble_service.h"
 #include "src/fonts/fonts.h"
 #include <stdio.h>
 #include <string.h>
@@ -60,6 +61,41 @@ typedef struct {
 static cached_account_t s_cached_accounts[MAX_ACCOUNTS];
 static uint8_t s_cached_account_count;
 static bool s_active_shown; // true once ui_show_accounts has run and idle hasn't taken over since
+
+// Tap targets: one per currently-rendered session pill/block, so its
+// LV_EVENT_CLICKED handler knows which (account, label) to notify over
+// BLE. Points into s_cached_accounts — safe because registration only
+// happens from within rebuild_active_screen()'s builders, which run
+// immediately after s_cached_accounts is populated, and both are cleared
+// and rebuilt together on every subsequent call.
+typedef struct {
+  const char *account;
+  const char *label;
+} tap_ctx_t;
+
+static tap_ctx_t s_tap_ctx[MAX_BLINK_TARGETS]; // same max as sessions on screen
+static uint8_t s_tap_ctx_count;
+
+static void session_tap_event_cb(lv_event_t *e)
+{
+  tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
+  if (ctx) ble_service_notify_tap(ctx->account, ctx->label);
+}
+
+// Makes a session pill/block tappable: brings the owning terminal/editor
+// to the front on the paired Mac (see ble_service_notify_tap()).
+static void make_tappable(lv_obj_t *obj, const char *account, const char *label)
+{
+  if (s_tap_ctx_count >= MAX_BLINK_TARGETS) return;
+  tap_ctx_t *ctx = &s_tap_ctx[s_tap_ctx_count++];
+  ctx->account = account;
+  ctx->label = label;
+  lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(obj, session_tap_event_cb, LV_EVENT_CLICKED, ctx);
+  // Subtle press feedback since these objects don't use LVGL's default
+  // theme (which would otherwise dim on LV_STATE_PRESSED automatically).
+  lv_obj_set_style_bg_opa(obj, 200, LV_STATE_PRESSED);
+}
 
 static void add_blink_target(lv_obj_t *obj)
 {
@@ -179,13 +215,14 @@ static lv_obj_t *make_pill(lv_obj_t *parent, uint32_t bg_color)
   return pill;
 }
 
-static void build_session_pill_bold(lv_obj_t *list, const cached_session_t *s)
+static void build_session_pill_bold(lv_obj_t *list, const char *account, const cached_session_t *s)
 {
   const char *status_text;
   uint32_t pill_color;
   status_text_and_color(s->status, &status_text, &pill_color);
 
   lv_obj_t *pill = make_pill(list, pill_color);
+  make_tappable(pill, account, s->label);
 
   lv_obj_t *icon_wrap = lv_obj_create(pill);
   lv_obj_remove_style_all(icon_wrap);
@@ -273,13 +310,13 @@ static void build_account_zone_bold(lv_obj_t *parent, const cached_account_t *ac
   // re-clamp here too.
   for (uint8_t i = 0; i < acc->session_count; i++)
   {
-    build_session_pill_bold(list, &acc->sessions[i]);
+    build_session_pill_bold(list, acc->name, &acc->sessions[i]);
   }
 }
 
 // --- BLOCKS style ("sous-blocs"): colored block per session, no icon ---
 
-static void build_session_block(lv_obj_t *row, const cached_session_t *s)
+static void build_session_block(lv_obj_t *row, const char *account, const cached_session_t *s)
 {
   const char *status_text;
   uint32_t bg_color;
@@ -287,6 +324,7 @@ static void build_session_block(lv_obj_t *row, const cached_session_t *s)
 
   lv_obj_t *block = lv_obj_create(row);
   lv_obj_remove_style_all(block);
+  make_tappable(block, account, s->label);
   lv_obj_set_flex_grow(block, 1);
   lv_obj_set_width(block, 1);
   lv_obj_set_height(block, LV_PCT(100));
@@ -298,7 +336,7 @@ static void build_session_block(lv_obj_t *row, const cached_session_t *s)
   lv_obj_set_style_pad_hor(block, 4, 0);
   lv_obj_set_style_pad_ver(block, 6, 0);
   lv_obj_clear_flag(block, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_clear_flag(block, LV_OBJ_FLAG_CLICKABLE);
+  // (deliberately left clickable — make_tappable() above needs it)
 
   lv_obj_t *label = lv_label_create(block);
   lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -370,7 +408,7 @@ static void build_account_zone_blocks(lv_obj_t *parent, const cached_account_t *
   // re-clamp here too.
   for (uint8_t i = 0; i < acc->session_count; i++)
   {
-    build_session_block(row, &acc->sessions[i]);
+    build_session_block(row, acc->name, &acc->sessions[i]);
   }
 }
 
@@ -378,6 +416,7 @@ static void rebuild_active_screen(void)
 {
   lv_obj_clean(s_active_cont);
   s_blink_target_count = 0;
+  s_tap_ctx_count = 0;
 
   if (s_style == UI_STYLE_BOLD)
   {

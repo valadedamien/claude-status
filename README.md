@@ -34,6 +34,10 @@ Claude Code hooks  →  companion app (Mac, BLE central)  →  ESP32 (BLE periph
   bench testing without the app or BLE at all.
 - **Custom embedded fonts** (Caprasimo + Figtree, not LVGL's built-in
   Montserrat) so French accents render correctly.
+- **Tap a session** to bring its terminal to the front on the Mac — the
+  panel is a touchscreen. Selects the exact tab/window when the terminal
+  app supports it (Terminal.app today), falls back to just switching to the
+  app otherwise.
 - Reacts within a hook firing, not a poll interval — and correctly reflects
   a pending permission prompt even though Claude Code's own hook firing
   order isn't intuitive (see `TROUBLESHOOTING.md`).

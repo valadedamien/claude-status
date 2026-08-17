@@ -92,6 +92,10 @@ def main() -> int:
         "account": account,
         "session_id": str(session_id)[:MAX_SESSION_ID_LEN],
         "status": status,
+        # The hook subprocess's parent IS the actual `claude` CLI process —
+        # used to bring the owning terminal/editor to the front when this
+        # session's pill/block is tapped on the ESP32's touchscreen.
+        "pid": os.getppid(),
         "skip_if_waiting": event in SKIP_IF_WAITING_EVENTS,
         # Diagnostic only (logged by bridge.py, not used for logic there) —
         # lets us see exactly which hook event/notification_type produced a

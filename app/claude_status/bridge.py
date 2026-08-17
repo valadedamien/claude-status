@@ -11,6 +11,7 @@ import json
 import logging
 import os
 
+from . import focus
 from .ble import BleLink
 from .config import APP_DIR, DEVICE_FILE, MAX_FIELD_LEN, MAX_SESSION_ID_LEN, SOCKET_PATH
 
@@ -29,10 +30,15 @@ class SessionState:
     def __init__(self) -> None:
         self._labels: dict[tuple[str, str], str] = {}
         self._status: dict[tuple[str, str], str] = {}
+        self._pids: dict[tuple[str, str], int] = {}
         self._next_ordinal: dict[str, int] = {}
 
-    def set_status(self, account: str, session_id: str, status: str, skip_if_waiting: bool = False) -> tuple[str, str]:
+    def set_status(
+        self, account: str, session_id: str, status: str, skip_if_waiting: bool = False, pid: int | None = None,
+    ) -> tuple[str, str]:
         key = (account, session_id)
+        if pid is not None:
+            self._pids[key] = pid  # invariant per session; harmless/idempotent to (re)set every event
         if skip_if_waiting and self._status.get(key) == "waiting":
             # e.g. a PreToolUse that fired before the pending permission
             # prompt was actually approved — the display already correctly
@@ -48,11 +54,23 @@ class SessionState:
     def end(self, account: str, session_id: str) -> str | None:
         key = (account, session_id)
         self._status.pop(key, None)
+        self._pids.pop(key, None)
         return self._labels.pop(key, None)
 
     def all_active(self):
         for (account, _sid), status in self._status.items():
             yield account, self._labels[(account, _sid)], status
+
+    def get_pid(self, account: str, session_id: str) -> int | None:
+        return self._pids.get((account, session_id))
+
+    def find_session_id(self, account: str, label: str) -> str | None:
+        """Reverse lookup for session_tap notifications, which only carry
+        (account, label) — what's shown on screen — not the session_id."""
+        for (acc, sid), lbl in self._labels.items():
+            if acc == account and lbl == label:
+                return sid
+        return None
 
 
 def _load_paired_device() -> tuple[str, str] | None:
@@ -77,15 +95,29 @@ class StatusBridge:
         if not found:
             return False
         address, name = found
-        self.ble = BleLink(address)
+        self.ble = BleLink(address, on_session_tap=self._handle_session_tap)
         self.device_name = name
         return True
 
     def set_paired_device(self, address: str, name: str) -> None:
         APP_DIR.mkdir(parents=True, exist_ok=True)
         DEVICE_FILE.write_text(json.dumps({"address": address, "name": name}))
-        self.ble = BleLink(address)
+        self.ble = BleLink(address, on_session_tap=self._handle_session_tap)
         self.device_name = name
+
+    async def _handle_session_tap(self, account: str, label: str) -> None:
+        """Called when a session's pill/block is tapped on the ESP32's
+        touchscreen (BleLink's session_tap notification subscription).
+        Best-effort: no-ops if the session or its pid isn't tracked
+        (already ended, or predates this daemon starting)."""
+        session_id = self.state.find_session_id(account, label)
+        if session_id is None:
+            return
+        pid = self.state.get_pid(account, session_id)
+        if pid is None:
+            return
+        log.info("session tapped: %s/%s (pid %d) — focusing owning app", account, label, pid)
+        await asyncio.to_thread(focus.focus_owning_app, pid)
 
     async def forget_device(self) -> None:
         if self.ble is not None:
@@ -119,6 +151,8 @@ class StatusBridge:
             status = msg.get("status")
             skip_if_waiting = bool(msg.get("skip_if_waiting"))
             source_event = msg.get("source_event")
+            pid = msg.get("pid")
+            pid = pid if isinstance(pid, int) else None
             if not session_id:
                 return
 
@@ -128,7 +162,7 @@ class StatusBridge:
                 if label:
                     await self.send_event(account, label, "ended")
             elif isinstance(status, str) and status in VALID_STATUSES:
-                label, applied = self.state.set_status(account, session_id, status, skip_if_waiting=skip_if_waiting)
+                label, applied = self.state.set_status(account, session_id, status, skip_if_waiting=skip_if_waiting, pid=pid)
                 suppressed = " [SUPPRESSED by skip_if_waiting]" if applied != status else ""
                 log.info(
                     "event: %s -> %s (session %s/%s, label=%s, applied=%s)%s",

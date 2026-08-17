@@ -169,6 +169,30 @@ the tool truly executed) are allowed to clear it. See `TROUBLESHOOTING.md`
 for how this was found (credit: the same race was independently discovered
 and fixed in the sibling `claude-pet` project).
 
+## 6. Tap a session to focus its terminal
+
+Tapping a session's pill/block on the ESP32's touchscreen notifies the app
+(`session_tap` characteristic), which brings the terminal/editor that owns
+it to the front (`claude_status/focus.py`) — same trick as the sibling
+`claude-pet` project: walk up the process tree from the `claude` CLI's PID
+to the nearest ancestor that's a real `.app` bundle, then ask System Events
+to make it frontmost.
+
+**First tap will likely prompt for Automation permission** — macOS asks
+before letting one app control another via AppleScript/System Events.
+Grant it (System Settings → Privacy & Security → Automation → Claude
+Status → allow System Events, and Terminal if you use it) or taps will
+silently no-op.
+
+For **Terminal.app** specifically, it goes one step further: since several
+Claude Code conversations often run as different *tabs* of the same
+window, bringing just the app forward isn't enough — `focus.py` matches
+the tapped session's tty (`ps -o tty=`) against each open tab's `tty`
+AppleScript property and selects the exact one. Other terminal apps (iTerm2,
+VS Code's integrated terminal, …) fall back to just switching to the app;
+add an entry to `focus.py`'s `_TAB_FOCUSERS` to give one of them the same
+tab-level targeting.
+
 ## Headless mode (optional)
 
 `claude-status run` runs the same bridge without the menu bar UI — same

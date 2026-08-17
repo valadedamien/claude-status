@@ -167,6 +167,25 @@ Writes are wrapped in a timeout (`WRITE_TIMEOUT_S`) so a single stuck write
 can't hold the lock — and therefore freeze all future status updates —
 forever.
 
+### Tap-to-focus (`ui.c` touch handling → `session_tap` notify → `app/claude_status/focus.py`)
+
+The panel is a touchscreen; tapping a session pill/block fires
+`ble_service_notify_tap()`, which the app (subscribed via `BleLink`'s
+`on_session_tap` callback) turns into "bring the owning terminal/editor to
+the front" — `focus.py`, ported from the sibling `claude-pet` project's
+`find_owning_app_pid`/`focus_pid` (walk the process tree from the `claude`
+CLI's pid to the nearest `.app` ancestor, then ask System Events to
+front it). `bridge.py`'s `SessionState` tracks each session's pid
+(captured via `hook.py`'s `os.getppid()` — the hook subprocess's parent
+*is* the `claude` process) and does the reverse `(account, label) ->
+session_id` lookup the tap notification needs, since it only carries
+what's shown on screen. Requires the user grant Automation permission the
+first time (System Events, and Terminal if used). Terminal.app gets
+tab-level targeting (`focus.py`'s `_TAB_FOCUSERS`, matching `ps -o tty=`
+against each tab's AppleScript `tty` property) since multiple conversations
+often share one window as different tabs — other terminal apps fall back
+to just switching to the app.
+
 ### Firmware structure (`firmware/ClaudeStatusESP32/`)
 
 ```
@@ -200,7 +219,7 @@ these bugs actually living in the BLE/hook pipeline instead.
 ### BLE protocol contract
 
 Service UUID `b37ea3bd-9787-472b-b645-f88b0c49c226`; characteristics for
-session events and time sync (`app/claude_status/config.py`'s UUID
+session events, time sync, and session taps (`app/claude_status/config.py`'s UUID
 constants **must match** `firmware/ClaudeStatusESP32/ble_service.cpp`
 exactly — there's no schema negotiation). Full protocol details (payload
 shape, bonding/encryption requirement, session expiry, MTU) are in

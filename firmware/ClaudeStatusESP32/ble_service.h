@@ -14,6 +14,10 @@ void ble_service_init(void);
 // app crashed without sending "ended"). Call periodically from loop().
 void ble_service_tick(void);
 
+// Notifies the paired app that a session's pill/block was tapped on the
+// touchscreen (see ui.c). No-op if nothing's connected/subscribed.
+void ble_service_notify_tap(const char *account, const char *label);
+
 #ifdef __cplusplus
 }
 #endif

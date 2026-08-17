@@ -11,13 +11,21 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from bleak import BleakClient, BleakScanner
+from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 
-from .config import DEVICE_NAME_PREFIX, SERVICE_UUID, SESSION_EVENT_CHAR_UUID, TIME_SYNC_CHAR_UUID
+from .config import (
+    DEVICE_NAME_PREFIX,
+    SERVICE_UUID,
+    SESSION_EVENT_CHAR_UUID,
+    SESSION_TAP_CHAR_UUID,
+    TIME_SYNC_CHAR_UUID,
+)
 
 log = logging.getLogger("claude_status.ble")
 
@@ -27,10 +35,26 @@ SCAN_TIMEOUT_S = 6.0  # how long to actively scan for the device before connecti
 
 
 class BleLink:
-    def __init__(self, address: str) -> None:
+    def __init__(self, address: str, on_session_tap: Callable[[str, str], Awaitable[None]] | None = None) -> None:
         self._address = address
         self._client: BleakClient | None = None
         self._lock = asyncio.Lock()
+        # Called with (account, label) when a session pill/block is tapped
+        # on the device's touchscreen. Subscribing is best-effort — a
+        # firmware predating this feature simply never notifies, and a
+        # failed subscribe attempt doesn't fail the connection.
+        self._on_session_tap = on_session_tap
+
+    async def _handle_tap_notification(self, _char: BleakGATTCharacteristic, data: bytearray) -> None:
+        if self._on_session_tap is None:
+            return
+        try:
+            msg = json.loads(bytes(data).decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return
+        account, session = msg.get("account"), msg.get("session")
+        if account and session:
+            await self._on_session_tap(account, session)
 
     @staticmethod
     async def discover(timeout: float = 6.0) -> list[BLEDevice]:
@@ -63,6 +87,11 @@ class BleLink:
             await client.connect(timeout=CONNECT_TIMEOUT_S)
             self._client = client
             log.info("connected to %s", self._address)
+            if self._on_session_tap is not None:
+                try:
+                    await client.start_notify(SESSION_TAP_CHAR_UUID, self._handle_tap_notification)
+                except (BleakError, OSError) as exc:
+                    log.warning("couldn't subscribe to session_tap notifications: %s", exc)
             return True
         except (BleakError, asyncio.TimeoutError, OSError) as exc:
             log.warning("connect failed: %s", exc)

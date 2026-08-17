@@ -22,6 +22,12 @@ Device**, then re-pair via the menu bar app. Needed after *any* firmware
 change that touches the BLE service definition (new characteristic, changed
 UUID, etc.) — not needed for changes that don't touch `ble_service.cpp`.
 
+**Gotcha confirmed in practice:** it has to be *System Settings'* forget,
+not the menu bar app's own **Oublier cet appareil…** — that one only drops
+the app's remembered address/disconnects, it doesn't touch CoreBluetooth's
+cache, so the characteristic still won't be found afterward. Both are
+labeled "forget" in their respective UIs, easy to reach for the wrong one.
+
 ## Status updates silently stop applying once a session is "working"
 
 **Symptom:** the first BLE event (e.g. session start) updates the screen

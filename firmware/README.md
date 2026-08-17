@@ -88,11 +88,20 @@ Wi-Fi/NTP.
   finished ones show a static ring, and idle ones show the same static ring
   on a neutral grey background — same palette and behavior as
   `Claude Status ESP32.dc.html`.
+- **Tap a session** (the panel is a touchscreen) to bring the terminal/editor
+  that owns it to the front on the paired Mac — see the `session_tap`
+  characteristic below. Best-effort: no-ops silently if nothing's paired/
+  subscribed, or if the app-side process lookup fails.
 
 ## BLE protocol
 
-Service UUID `b37ea3bd-9787-472b-b645-f88b0c49c226`, one write-only
-characteristic `561bd160-e6eb-48b2-b218-0abe70e817be` (session_event).
+Service UUID `b37ea3bd-9787-472b-b645-f88b0c49c226`, three characteristics:
+
+| Characteristic | UUID | Direction |
+|---|---|---|
+| `session_event` | `561bd160-e6eb-48b2-b218-0abe70e817be` | app → board (write) |
+| `time_sync` | `ec6d9b00-f9ba-4e40-a792-1e7c1923dfd1` | app → board (write) |
+| `session_tap` | `718735ee-df82-4656-be34-61a4785b7a20` | board → app (notify) |
 
 The link must be bonded + encrypted before a write is accepted
 (`WRITE_ENC`) — pairing is "Just Works" (bonding + LE Secure Connections,
@@ -118,6 +127,13 @@ Each write is one JSON event, one session at a time:
   drops.
 - Malformed JSON or an unrecognized `status` is ignored (no-op), not
   applied — the firmware never guesses.
+
+`session_tap` (notify): the board sends `{"account": "compte-perso",
+"session": "Session 1"}` when that session's pill/block is tapped on the
+touchscreen — no `status` field, since it's not a state change. Not sent at
+all unless a central has subscribed (`ble_service_notify_tap()` is a no-op
+otherwise); the app subscribes automatically on every (re)connect if it
+knows how to act on taps.
 
 Payloads are small by design (one session per write) specifically to avoid
 any BLE MTU/fragmentation handling; a central connecting for the first time

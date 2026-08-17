@@ -18,6 +18,11 @@
 // If the app disconnects (or a session isn't refreshed for a while — the
 // app crashed without sending "ended"), the table is cleared and the
 // screen falls back to idle.
+//
+// The other direction: tapping a session pill/block on the touchscreen
+// (ui.c) notifies the session_tap characteristic with
+// {"account":"compte-perso","session":"Session 1"} — the app's job is to
+// bring the terminal/editor that owns that session to the front.
 #include "ble_service.h"
 
 #include <Arduino.h>
@@ -33,6 +38,7 @@
 #define SERVICE_UUID       "b37ea3bd-9787-472b-b645-f88b0c49c226"
 #define SESSION_EVENT_UUID "561bd160-e6eb-48b2-b218-0abe70e817be"
 #define TIME_SYNC_UUID     "ec6d9b00-f9ba-4e40-a792-1e7c1923dfd1"
+#define SESSION_TAP_UUID   "718735ee-df82-4656-be34-61a4785b7a20"
 
 #define SESSION_FIELD_LEN 32
 #define SESSION_TABLE_SIZE (UI_MAX_ACCOUNTS * UI_MAX_SESSIONS_PER_ACCOUNT)
@@ -49,6 +55,23 @@ typedef struct {
 
 static session_entry_t s_sessions[SESSION_TABLE_SIZE];
 static NimBLEServer *s_server = NULL;
+static NimBLECharacteristic *s_sessionTapChar = NULL;
+
+// Called from ui.c when the user taps a session's pill/block on the
+// touchscreen — notifies the paired app so it can bring the owning
+// terminal/editor to the front. No-ops if nothing's connected/subscribed
+// yet (NimBLE's notify() itself is a no-op with no subscriber).
+void ble_service_notify_tap(const char *account, const char *label)
+{
+  if (s_sessionTapChar == NULL) return;
+  JsonDocument doc;
+  doc["account"] = account;
+  doc["session"] = label;
+  char buf[96];
+  size_t len = serializeJson(doc, buf, sizeof(buf));
+  s_sessionTapChar->setValue((uint8_t *)buf, len);
+  s_sessionTapChar->notify();
+}
 
 static int find_entry(const char *account, const char *label)
 {
@@ -277,6 +300,10 @@ void ble_service_init(void)
       TIME_SYNC_UUID,
       NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC);
   timeSyncChar->setCallbacks(&timeSyncCallbacks);
+
+  s_sessionTapChar = service->createCharacteristic(
+      SESSION_TAP_UUID,
+      NIMBLE_PROPERTY::NOTIFY);
 
   service->start();
 
